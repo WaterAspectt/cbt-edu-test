@@ -1,0 +1,64 @@
+name: Build EDU-TEST-CBT Android APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Signed Release APK
+        run: |
+          SETTINGS_PATH=$(find . -maxdepth 3 -name "settings.gradle" -print -quit)
+          if [ -z "$SETTINGS_PATH" ]; then
+            echo "ERROR: File settings.gradle tidak ditemukan di repositori!"
+            ls -la
+            exit 1
+          fi
+
+          APP_DIR=$(dirname "$SETTINGS_PATH")
+          echo "Proyek Android ditemukan di: $APP_DIR"
+
+          if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" >/dev/null 2>&1 || true
+          fi
+
+          cd "$APP_DIR"
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/EDU-TEST-CBT.apk"
+
+      - name: Upload EDU-TEST-CBT.apk Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EDU-TEST-CBT-APK
+          path: EDU-TEST-CBT.apk
+
+      - name: Publish Direct Download APK to GitHub Releases
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: "Rilis Resmi EDU-TEST-CBT.apk (Unduh Langsung)"
+          body: "Unduh file **EDU-TEST-CBT.apk** di bawah ini secara langsung tanpa melalui Google Drive."
+          files: EDU-TEST-CBT.apk
+          prerelease: false
