@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'id.edutest.cbtdummy'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "id.edutest.cbtdummy"
+        minSdk 23
+        targetSdk 34
+        versionCode 10
+        versionName "10.0-Clean"
+    }
+
+    signingConfigs {
+        release {
+            storeFile file("keystore/edutest-release.jks")
+            storePassword "EduTestDummyRelease2026!"
+            keyAlias "edutest_cbt"
+            keyPassword "EduTestDummyRelease2026!"
+            v1SigningEnabled true
+            v2SigningEnabled true
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.webkit:webkit:1.10.0'
+}
