@@ -1,0 +1,93 @@
+name: Build EDU-TEST-CBT Android APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle 8.5
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+
+      - name: Build Signed Release APK
+        run: |
+          set +o pipefail
+          SETTINGS_PATH=$(find . -maxdepth 5 -name "settings.gradle" -print -quit)
+
+          if [ -z "$SETTINGS_PATH" ]; then
+            ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" -print -quit)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "Mengekstrak paket ZIP yang diunggah: $ZIP_FILE"
+              unzip -oq "$ZIP_FILE" -d _extracted_repo
+              SETTINGS_PATH=$(find _extracted_repo -maxdepth 5 -name "settings.gradle" -print -quit)
+            fi
+          fi
+
+          if [ -z "$SETTINGS_PATH" ]; then
+            echo "ERROR: File settings.gradle tidak ditemukan di repositori! Pastikan folder android-apk ikut di-upload ke GitHub."
+            ls -la
+            exit 1
+          fi
+
+          APP_DIR=$(dirname "$SETTINGS_PATH")
+          echo "Proyek Android ditemukan di: $APP_DIR"
+
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -n "$SDK_ROOT" ]; then
+            mkdir -p "$SDK_ROOT/licenses"
+            printf "\n24333f8a63b6825ea9c5514f83c2829b004d1fee\nd56f5187479451eabf01fb78af6dfcb131a6481e\n84831b9409646a918e30573bab4c9c91346d8abd\n" > "$SDK_ROOT/licenses/android-sdk-license" || true
+          fi
+
+          cd "$APP_DIR"
+
+          # Jika folder app/keystore tidak ikut ter-upload saat drag-and-drop ke GitHub Web, buat otomatis agar build tidak gagal
+          if [ ! -f "app/keystore/edutest-release.jks" ]; then
+            echo "Membuat keystore rilis edutest-release.jks..."
+            mkdir -p app/keystore
+            keytool -genkeypair -v \
+              -keystore app/keystore/edutest-release.jks \
+              -storetype PKCS12 \
+              -alias edutest_cbt \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "EduTestDummyRelease2026!" \
+              -keypass "EduTestDummyRelease2026!" \
+              -dname "CN=EDU-TEST CBT Dummy, OU=Sistem Ujian Digital, O=EduTest Evaluation Suite, L=Jakarta, ST=DKI Jakarta, C=ID"
+          fi
+
+          set -o pipefail
+          gradle assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/EDU-TEST-CBT.apk"
+
+      - name: Upload EDU-TEST-CBT.apk Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EDU-TEST-CBT-APK
+          path: EDU-TEST-CBT.apk
+
+      - name: Publish Direct Download APK to GitHub Releases
+        continue-on-error: true
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: "Rilis Resmi EDU-TEST-CBT.apk (Unduh Langsung)"
+          body: "Unduh file **EDU-TEST-CBT.apk** di bawah ini secara langsung tanpa melalui Google Drive."
+          files: EDU-TEST-CBT.apk
+          prerelease: false
